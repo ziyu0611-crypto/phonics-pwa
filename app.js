@@ -178,7 +178,7 @@
       $('#stage-done').onclick=()=>answer(true);
     }else if(stage==='read'){
       app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,true,true,true)+'<div class="notice">글자 조합 <span class="rule-chip">'+esc(targetLabel(w))+'</span>을 찾아 천천히 읽어요.</div>'+hintBox(item,w)+'<div class="btn-row"><button class="btn secondary" id="speak">🔊 기기 음성 듣기</button><button class="btn" id="stage-done">읽었어요</button></div></section>';
-      $('#speak').onclick=()=>speak(w.word);$('#stage-done').onclick=()=>answer(true);
+      $('#speak').onclick=()=>speak(w.word).catch(()=>toast('이 기기에서 음성을 재생하지 못했어요.'));$('#stage-done').onclick=()=>answer(true);
     }else if(stage==='meaning'){
       const opts=shuffle([w,...randomWords(w,3,'meaningKo')]);
       app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,true,false,true)+'<h3>이 단어의 뜻은 무엇일까요?</h3>'+hintBox(item,w)+'<div class="choices">'+opts.map(x=>'<button class="choice" data-answer="'+esc(x.id)+'">'+esc(x.meaningKo)+'</button>').join('')+'</div></section>';
@@ -189,8 +189,14 @@
       bindChoices(w.id);
     }else if(stage==='listen'){
       const opts=shuffle([w,...randomWords(w,3)]);
-      app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,false,false,false)+'<h3>소리를 듣고 알맞은 단어를 골라요.</h3><div class="btn-row"><button class="btn secondary" id="speak">🔊 다시 듣기</button></div>'+hintBox(item,w)+'<div class="choices">'+opts.map(x=>'<button class="choice" data-answer="'+esc(x.id)+'">'+esc(x.word)+'</button>').join('')+'</div></section>';
-      $('#speak').onclick=()=>speak(w.word);bindChoices(w.id);
+      app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,false,false,false)+'<h3>소리를 듣고 알맞은 단어를 골라요.</h3><div class="btn-row"><button class="btn secondary" id="speak">🔊 단어 음성 듣기</button></div><p class="muted" id="audio-status">음성을 끝까지 들으면 선택지가 열려요.</p>'+hintBox(item,w)+'<div class="choices">'+opts.map(x=>'<button class="choice" data-answer="'+esc(x.id)+'" disabled>'+esc(x.word)+'</button>').join('')+'</div></section>';
+      bindChoices(w.id);
+      $('#speak').onclick=async()=>{
+        const btn=$('#speak'),status=$('#audio-status');btn.disabled=true;
+        try{await speak(w.word);app.querySelectorAll('[data-answer]').forEach(x=>x.disabled=false);status.textContent='음성을 끝까지 들었어요. 알맞은 단어를 골라요.';}
+        catch(_){status.textContent='이 기기에서 음성을 재생하지 못했어요. 음성 기능이 가능한 브라우저에서 다시 시도해 주세요.';}
+        finally{btn.disabled=false;}
+      };
     }else if(stage==='find'){
       const opts=shuffle([w.targetGrapheme,...randomPatterns(w.targetGrapheme,2)]);
       app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,true,false,true)+'<h3>오늘 배운 글자 조합을 골라요.</h3>'+hintBox(item,w)+'<div class="choices">'+opts.map(x=>'<button class="choice" data-pattern="'+esc(x)+'">'+esc(targetPatternLabel(x))+'</button>').join('')+'</div></section>';
@@ -256,7 +262,7 @@
   }
   function renderWrite(w,item){
     const step=item.writeStep||0,labels=['1 / 3 · 점선 따라쓰기','2 / 3 · 가이드 안 직접 쓰기','3 / 3 · 독립 쓰기'];
-    app.innerHTML=topbar()+'<section class="card">'+stageHeader(item)+wordCard(w,true,true,true)+'<h3>4선 영어 공책에 차례대로 써 봐요.</h3><div class="day-label"><span class="pill" id="write-stage-label">'+labels[step]+'</span><span class="muted">첫 글자: '+esc(w.word[0])+'</span></div><div class="notice">'+esc(strokeHint(w.word[0]))+'</div><div class="write-wrap"><canvas class="write-canvas" id="write-canvas" aria-label="영어 단어 쓰기 연습 영역"></canvas><div class="write-guide-arrow" aria-hidden="true" '+(step===0?'':'style="display:none"')+'></div><div class="write-tools"><button class="btn secondary small" id="clear-write">지우기</button><button class="btn secondary small" id="hint-write">획순 힌트</button><button id="write-next" class="btn '+(step===2?'hidden':'')+'" >다음 단계</button><button class="btn" id="write-done" '+(step!==2?'disabled':'')+'>독립 쓰기 완료</button></div></div><p class="muted">점선 따라쓰기 → 4선 안 직접 쓰기 → 힌트 없이 독립 쓰기. 필기 자동 인식은 하지 않아요.</p></section>';
+    app.innerHTML=topbar()+'<section class="card">'+stageHeader(item)+wordCard(w,true,true,true)+'<h3>4선 영어 공책에 차례대로 써 봐요.</h3><div class="day-label"><span class="pill" id="write-stage-label">'+labels[step]+'</span><span class="muted">첫 글자: '+esc(w.word[0])+'</span></div><div class="notice">'+esc(strokeHint(w.word[0]))+'</div><div class="write-wrap"><canvas class="write-canvas" id="write-canvas" aria-label="영어 단어 쓰기 연습 영역"></canvas><div class="write-guide-arrow" aria-hidden="true" '+(step===0?'':'style="display:none"')+'></div><div class="write-tools"><button class="btn secondary small" id="clear-write">지우기</button><button class="btn secondary small" id="hint-write">획순 힌트</button><button id="write-next" class="btn '+(step===2?'hidden':'')+'" disabled>다음 단계</button><button class="btn" id="write-done" disabled>독립 쓰기 완료</button></div></div><p class="muted">점선 따라쓰기 → 4선 안 직접 쓰기 → 힌트 없이 독립 쓰기. 필기 자동 인식은 하지 않아요.</p></section>';
     setupCanvas(w,step);$('#clear-write').onclick=clearCanvas;$('#hint-write').onclick=()=>toast(strokeHint(w.word[0]));
     $('#write-next').onclick=()=>{
       const q=clone(queue);q[0].writeStep=Math.min(2,step+1);
@@ -270,22 +276,35 @@
   }
   function setupCanvas(w,stage){
     const canvas=$('#write-canvas');if(!canvas)return;const ctx=canvas.getContext('2d');
-    const resize=()=>{const r=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);canvas.width=r.width*dpr;canvas.height=r.height*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);drawGuides(ctx,r.width,r.height,w,stage);};
+    const resize=()=>{const r=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);canvas.width=r.width*dpr;canvas.height=r.height*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);drawGuides(ctx,r.width,r.height,w,stage);if(typeof canvas._inkLength==='number'){canvas._inkLength=0;canvas._hasInk=false;updateWriteActions();}};
     resize();window.addEventListener('resize',resize,{once:true});let drawing=false,last=null;
+    canvas._inkLength=0;canvas._hasInk=false;
     const point=e=>{const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
     canvas.addEventListener('pointerdown',e=>{drawing=true;last=point(e);canvas.setPointerCapture(e.pointerId);ctx.beginPath();ctx.moveTo(last.x,last.y);});
-    canvas.addEventListener('pointermove',e=>{if(!drawing)return;const p=point(e);ctx.strokeStyle='#596f55';ctx.lineWidth=4;ctx.lineCap='round';ctx.lineJoin='round';ctx.lineTo(p.x,p.y);ctx.stroke();last=p;});
-    const stop=()=>{drawing=false;last=null;};canvas.addEventListener('pointerup',stop);canvas.addEventListener('pointercancel',stop);canvas._redraw=resize;
+    canvas.addEventListener('pointermove',e=>{if(!drawing)return;const p=point(e);canvas._inkLength+=Math.hypot(p.x-last.x,p.y-last.y);ctx.strokeStyle='#596f55';ctx.lineWidth=4;ctx.lineCap='round';ctx.lineJoin='round';ctx.lineTo(p.x,p.y);ctx.stroke();last=p;if(canvas._inkLength>=25){canvas._hasInk=true;updateWriteActions();}});
+    const stop=()=>{drawing=false;last=null;};canvas.addEventListener('pointerup',stop);canvas.addEventListener('pointercancel',stop);canvas._redraw=()=>{resize();canvas._inkLength=0;canvas._hasInk=false;updateWriteActions();};
   }
   function drawGuides(ctx,w,h,word,stage){
     ctx.clearRect(0,0,w,h);ctx.strokeStyle='#d9dfd4';ctx.lineWidth=1;
     [h*.18,h*.39,h*.62,h*.84].forEach((y,i)=>{ctx.setLineDash(i===1?[5,5]:[]);ctx.beginPath();ctx.moveTo(16,y);ctx.lineTo(w-16,y);ctx.stroke();});ctx.setLineDash([]);
     if(stage===0){ctx.save();ctx.font='700 '+Math.min(58,w/7)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#bdc8b7';ctx.lineWidth=1.6;ctx.setLineDash([2,5]);ctx.strokeText(word,w/2,h*.52);ctx.setLineDash([]);ctx.fillStyle='#7f9279';ctx.beginPath();ctx.arc(20,h*.52,4,0,Math.PI*2);ctx.fill();ctx.font='11px sans-serif';ctx.textAlign='left';ctx.fillText('시작점',28,h*.52-10);ctx.beginPath();ctx.moveTo(25,h*.52);ctx.lineTo(42,h*.52);ctx.lineTo(36,h*.52-4);ctx.moveTo(42,h*.52);ctx.lineTo(36,h*.52+4);ctx.strokeStyle='#7f9279';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();}
   }
+  function updateWriteActions(){
+    const c=$('#write-canvas'),next=$('#write-next'),done=$('#write-done');
+    const enabled=!!c&&c._inkLength>=25;
+    if(next)next.disabled=!enabled;if(done)done.disabled=!enabled;
+  }
   function clearCanvas(){const c=$('#write-canvas');if(c?._redraw)c._redraw();}
   function speak(text){
-    if(!('speechSynthesis'in window)){toast('이 브라우저에서 기기 음성을 사용할 수 없어요.');return;}
-    try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.82;speechSynthesis.speak(u);}catch(_){toast('기기 음성을 재생하지 못했어요.');}
+    return new Promise((resolve,reject)=>{
+      if(!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined'){reject(new Error('speech unavailable'));return;}
+      try{
+        speechSynthesis.cancel();
+        const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.82;
+        u.onend=()=>resolve(true);u.onerror=()=>reject(new Error('speech error'));
+        speechSynthesis.speak(u);
+      }catch(e){reject(e);}
+    });
   }
   function renderSessionDone(){
     if(timer)clearInterval(timer);

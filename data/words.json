@@ -588,12 +588,12 @@
     },
     {
       "id": "w049",
-      "word": "whip",
-      "partOfSpeech": "noun/verb",
-      "meaningKo": "채찍, 휘두르다",
+      "word": "whisk",
+      "partOfSpeech": "noun",
+      "meaningKo": "거품기",
       "targetGrapheme": "wh",
-      "phonemeHint": "/wɪp/",
-      "example": "The rider holds a whip.",
+      "phonemeHint": "/wɪsk/",
+      "example": "Use a whisk to mix.",
       "week": 3,
       "day": 17,
       "kind": "real"
@@ -879,6 +879,7 @@
       "word": "pink",
       "partOfSpeech": "adjective",
       "meaningKo": "분홍색의",
+
       "targetGrapheme": "nk",
       "phonemeHint": "/pɪŋk/",
       "example": "The cup is pink.",
@@ -1169,7 +1170,7 @@
       "meaningKo": "식물, 심다",
       "targetGrapheme": "pl",
       "phonemeHint": "/plænt/",
-      "example": "Plant a seed.",
+      "example": "A plant needs water.",
       "week": 5,
       "day": 33,
       "kind": "real"
@@ -1181,7 +1182,7 @@
       "meaningKo": "우표, 도장을 찍다",
       "targetGrapheme": "st",
       "phonemeHint": "/stæmp/",
-      "example": "Put on a stamp.",
+      "example": "Put a stamp on the letter.",
       "week": 5,
       "day": 33,
       "kind": "real"

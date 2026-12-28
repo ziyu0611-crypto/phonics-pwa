@@ -22,10 +22,10 @@
 - 오답이면 다음 단계로 넘어가지 않고 같은 단계에서 다시 시도합니다. 해당 단어에서 한 번이라도 오답이 있으면 마지막 단계 완료 시 다음날 복습을 예약합니다.
 - 진행 중인 세션의 현재 단계와 남은 순서를 localStorage에 저장해 새로고침/앱 재실행 후 이어서 합니다.
 - 자유 연습과 가짜 단어 연습은 정규 코스 진도와 SRS 예약을 변경하지 않습니다.
-- 쓰기 활동: 점선 따라쓰기 → 4선 안 직접 쓰기 → 힌트 없는 독립 쓰기. 첫 글자 획순 텍스트 힌트와 시작점/방향 화살표 애니메이션 제공.
+- 쓰기 활동: 점선 따라쓰기 → 4선 안 직접 쓰기 → 힌트 없는 독립 쓰기. 각 단계에서 캔버스에 최소 선 길이(25px)를 직접 그려야 다음 단계/완료 버튼이 열립니다. 첫 글자 획순 텍스트 힌트와 시작점/방향 화살표 애니메이션 제공.
 
 ## 정확성과 제한
-- 발음은 iPadOS/브라우저가 제공하는 Web Speech TTS입니다. 실제 원어민 녹음이 아니며 음성·오프라인 가용성을 보장하지 않습니다.
+- 발음은 iPadOS/브라우저가 제공하는 Web Speech TTS입니다. 듣기 선택 단계는 음성 재생의 onend 이벤트 후 선택지를 활성화합니다. 실제 원어민 녹음이 아니며 음성·오프라인 가용성을 보장하지 않습니다.
 - 필기 캔버스는 손가락/Apple Pencil pointer 입력을 받습니다. 시작점 화살표와 첫 글자 텍스트 힌트는 제공하지만, 알파벳별 전체 획순 애니메이션·자동 필기 인식·자동 채점은 없습니다.
 - 그림-단어 매칭은 이모지 그림 단서가 있는 일부 단어에만 표시됩니다. 120개 개별 삽화가 포함된 것은 아닙니다.
 - CVC 배치 진단은 읽기 자기확인 방식이며 마이크 기반 발음/읽기 자동 채점은 아닙니다.
@@ -40,7 +40,7 @@
 3. 음성 버튼이 기기에서 재생되는지 확인
 4. 네트워크를 끈 뒤 정적 화면/단어 JSON이 열리는지 확인
 5. localStorage 저장/새로고침 복원 확인
-6. 4선 캔버스 입력 및 지우기 확인
+6. 4선 캔버스 입력, 각 쓰기 단계의 최소 입력 게이트 및 지우기 확인
 
 
 ## ZIP package
@@ -48,3 +48,9 @@
 - phonics-pwa-v2-data.zip: data/words.json only.
 
 Extract the source ZIP first, then extract the data ZIP into the same folder. Keep the data/words.json relative path. The two-archive layout keeps each archive independently verifiable; the individual source files are also stored alongside them in Crosswalk.
+
+
+## 단어 데이터 정리 v3
+- wh 단어 whip은 아동용 어휘 맥락을 고려해 whisk(거품기)로 교체했습니다.
+- plant 예문을 "A plant needs water."로 바꾸고, stamp 예문을 "Put a stamp on the letter."로 자연스럽게 수정했습니다.
+- 실단어 120개와 가짜 단어 4개 개수는 유지됩니다.

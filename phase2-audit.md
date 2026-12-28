@@ -80,3 +80,19 @@
 - Mock localStorage write/read restored an activeSession queue whose current stage was meaning.
 - Final app.js/scheduler.js/service-worker.js syntax parse passed after stage-lock, resume, and animated-arrow updates.
 - The app is still not browser-executed; session restoration has only been verified at scheduler storage-contract level and by source inspection, not in Safari/iPad.
+
+
+## 단계 완료 조건 보강 (2026-12-28)
+- 듣고 고르기 단계: 시작 시 선택지를 비활성화하고 Web Speech utterance의 onend 이벤트를 받은 뒤에만 선택지를 활성화하도록 변경. 음성 API가 없거나 재생 오류가 나면 정답 선택으로 진행하지 않고 오류 안내를 표시.
+- 쓰기 단계: 1/3·2/3·3/3 각각 캔버스 선 길이가 최소 25 CSS px 누적돼야 다음 단계/완료 버튼이 활성화. 지우기와 화면 크기 변경은 입력 길이를 초기화.
+- 읽기 화면의 음성 재생 실패는 처리해 미처리 Promise rejection을 방지.
+- app.js V8 구문 파싱 통과. 브라우저의 실제 음성 onend 및 손가락/Apple Pencil 입력은 아직 iPad 실기기 미검증.
+- 제한: 25px 선 길이는 실제 단어를 정확히 썼는지 판별하지 않으며, 캔버스에 일정 길이의 획을 입력했는지만 확인한다. AI 필기 인식/형태 채점은 없음.
+
+
+## 단어 데이터 소규모 언어 검수 (2026-12-28)
+- 중복 예문 검사에서 plant와 seed가 모두 "Plant a seed."를 사용하던 문제를 발견했습니다. plant는 "A plant needs water."로 수정해 중복을 제거했습니다.
+- stamp의 부자연스러운 예문 "Put on a stamp."를 "Put a stamp on the letter."로 수정했습니다.
+- whip은 실제 단어지만 아동 초급 어휘 맥락을 고려해 whisk(거품기)로 교체하고 품사·뜻·IPA·예문을 함께 갱신했습니다.
+- 실단어 수 120개, 고유 철자 120개, 가짜 단어 4개는 유지했습니다.
+- 주의: 이는 구조 검사와 눈에 띄는 어휘/예문 교정이며, 120개 전체를 사전·원어민·교사와 개별 검증한 완료 상태는 아닙니다.
