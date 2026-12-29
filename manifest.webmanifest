@@ -1,7 +1,7 @@
 {
-  "name": "소리숲 파닉스",
-  "short_name": "소리숲",
-  "description": "초등 영어 파닉스와 단어 읽기 6주 학습",
+  "name": "소리내 파닉스",
+  "short_name": "소리내",
+  "description": "Sorinae Phonics — 직접 소리 내고, 쓰면서 끝까지 익히는 파닉스",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f6f5ef",

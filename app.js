@@ -33,7 +33,10 @@
   const $=(s,b=document)=>b.querySelector(s);
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const clone=x=>JSON.parse(JSON.stringify(x));
-  const emoji=w=>EMOJI[w.word]||'🔤';
+  const normaliseSpeech=value=>String(value||'').toLowerCase().replace(/[^a-z가-힣]/g,'');
+  function recognise(target,lang){return new Promise((resolve,reject)=>{const C=window.SpeechRecognition||window.webkitSpeechRecognition;if(!C){reject(new Error('unsupported'));return;}let r;try{r=new C();}catch(e){reject(e);return;}let settled=false;const finish=(fn,v)=>{if(settled)return;settled=true;fn(v);};r.lang=lang||'en-US';r.continuous=false;r.interimResults=false;r.maxAlternatives=3;r.onresult=e=>finish(resolve,Array.from(e.results?.[0]||[]).map(x=>normaliseSpeech(x.transcript)));r.onerror=e=>finish(reject,new Error(e.error||'recognition-error'));r.onnomatch=()=>finish(reject,new Error('no-match'));r.onend=()=>{if(!settled)finish(reject,new Error('no-speech'));};try{r.start();}catch(e){finish(reject,e);}setTimeout(()=>{try{r.stop();}catch(_){}finish(reject,new Error('timeout'));},7000);});}
+  function addParentConfirm(message,callback){toast(message+' 보호자가 확인해 주세요.');const b=document.createElement('button');b.className='btn secondary';b.textContent='보호자가 확인했어요';b.onclick=()=>{b.remove();callback();};(app.querySelector('.btn-row')||app.querySelector('.card')||app).appendChild(b);}
+  const emoji=w=>({ship:'ship',shop:'shop',shut:'shut',shed:'shed',shell:'shell',fish:'fish',dish:'dish',wash:'wash',cash:'cash',brush:'brush',shark:'shark',sheep:'sheep',shirt:'shirt',shelf:'shelf',shape:'shape',fresh:'fresh',flash:'flash',crash:'crash',shampoo:'shampoo',wish:'wish'}[w.word]?'<img src="./assets/twemoji/'+({ship:'ship',shop:'shop',shut:'shut',shed:'shed',shell:'shell',fish:'fish',dish:'dish',wash:'wash',cash:'cash',brush:'brush',shark:'shark',sheep:'sheep',shirt:'shirt',shelf:'shelf',shape:'shape',fresh:'fresh',flash:'flash',crash:'crash',shampoo:'shampoo',wish:'wish'}[w.word])+'.svg" alt="'+esc(w.meaningKo||w.word)+'" loading="lazy">':esc(EMOJI[w.word]||'🔤'));
   const byId=id=>words.find(w=>w.id===id)||pseudoWords.find(w=>w.id===id);
   function save(next){
     try{Scheduler.write(localStorage,next);state=next;return true;}
@@ -44,7 +47,7 @@
     el.textContent=message;
   }
   function topbar(){
-    return '<header class="topbar"><div class="brand"><span class="brand-mark">ㅅ</span><div><h1>소리숲 파닉스</h1><small>하루 20분 · 6주 읽기 연습</small></div></div><span class="pill">기기 안에 기록</span></header>';
+    return '<header class="topbar"><div class="brand"><span class="brand-mark">소</span><div><h1>소리내 파닉스</h1><small>Sorinae Phonics · 직접 소리 내고, 쓰면서 끝까지 익히는 파닉스</small></div></div><span class="pill">기기 안에 기록</span></header>';
   }
   function targetLabel(w){
     const t=w.targetGrapheme;
@@ -112,8 +115,9 @@
       const next={...state,placementDone:true,placementPassed:pass,remediationRemaining:pass?0:2,placementScore:score,studyDay:1};
       if(save(next))renderPlacementResult(score);return;
     }
-    app.innerHTML=topbar()+'<section class="hero"><div class="eyebrow">시작 전 읽기 확인</div><h2>먼저 짧게 읽어볼까요?</h2><p class="muted">CVC 단어 6개를 소리 내어 읽어 보세요. 보호자가 확인하거나 아이가 스스로 체크할 수 있어요. 자동 발음 채점이 아닌 시작 단계 자기확인입니다.</p><div class="day-label"><span class="pill">문항 '+(n+1)+' / 6</span><span class="muted">'+('●'.repeat(n))+('○'.repeat(6-n))+'</span></div><div class="word-card"><div class="eyebrow">짧은 모음 단어</div><div class="word">'+item.word+'</div><p class="muted">첫소리·모음·끝소리를 이어 읽어 보세요.</p></div><div class="btn-row"><button class="btn" id="read-ok">읽을 수 있어요</button><button class="btn secondary" id="read-help">도움이 필요해요</button></div></section>';
-    $('#read-ok').onclick=()=>placementAnswer(true);$('#read-help').onclick=()=>placementAnswer(false);
+    app.innerHTML=topbar()+'<section class="hero"><div class="eyebrow">시작 전 읽기 확인</div><h2>먼저 짧게 읽어볼까요?</h2><p class="muted">마이크를 사용하면 아이의 음성이 브라우저 음성 인식 서비스로 전송될 수 있어요. 보호자가 내용을 확인한 뒤 사용해 주세요. 음성 인식은 발음 정확도 채점이 아닙니다. 지원되지 않거나 실패하면 보호자가 확인할 수 있어요.</p><div class="day-label"><span class="pill">문항 '+(n+1)+' / 6</span><span class="muted">'+('●'.repeat(n))+('○'.repeat(6-n))+'</span></div><div class="word-card"><div class="eyebrow">짧은 모음 단어</div><div class="word">'+item.word+'</div><p class="muted">첫소리·모음·끝소리를 이어 읽어 보세요.</p></div><div class="btn-row"><button class="btn" id="read-mic">마이크로 읽기</button><button class="btn secondary" id="read-help">도움이 필요해요</button></div><p id="speech-status" class="muted" aria-live="polite"></p></section>';
+    $('#read-mic').onclick=async()=>{const b=$('#read-mic'),s=$('#speech-status');b.disabled=true;s.textContent='듣고 있어요…';try{const heard=await recognise(item.word,'en-US');if(heard.includes(normaliseSpeech(item.word))){placementAnswer(true);}else{s.textContent='다시 천천히 읽어 보세요.';b.disabled=false;}}catch(e){addParentConfirm('음성 인식을 사용할 수 없어요 ('+e.message+').',()=>placementAnswer(true));b.disabled=false;}};
+    $('#read-help').onclick=()=>placementAnswer(false);
   }
   function placementAnswer(ok){
     const next={...state,placementAnswers:[...(state.placementAnswers||[]),ok]};if(save(next))renderPlacement();
@@ -177,11 +181,12 @@
       app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,true,true,true)+'<div class="notice"><strong>오늘의 소리 규칙</strong><br>'+esc(ruleFor(w))+'</div>'+hintBox(item,w)+'<div class="btn-row"><button class="btn" id="stage-done">규칙을 확인했어요</button></div></section>';
       $('#stage-done').onclick=()=>answer(true);
     }else if(stage==='read'){
-      app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,true,true,true)+'<div class="notice">글자 조합 <span class="rule-chip">'+esc(targetLabel(w))+'</span>을 찾아 천천히 읽어요.</div>'+hintBox(item,w)+'<div class="btn-row"><button class="btn secondary" id="speak">🔊 기기 음성 듣기</button><button class="btn" id="stage-done">읽었어요</button></div></section>';
-      $('#speak').onclick=()=>speak(w.word).catch(()=>toast('이 기기에서 음성을 재생하지 못했어요.'));$('#stage-done').onclick=()=>answer(true);
+      app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,true,true,true)+'<div class="notice">글자 조합 <span class="rule-chip">'+esc(targetLabel(w))+'</span>을 찾아 천천히 읽어요.</div><div class="notice">마이크 사용 전 보호자가 확인해 주세요. 음성이 온라인 음성 인식 서비스로 전송될 수 있으며, 결과는 발음 점수가 아니라 인식된 글자 확인입니다.</div>'+hintBox(item,w)+'<div class="btn-row"><button class="btn secondary" id="speak">🔊 기기 음성 듣기</button><button class="btn" id="read-mic">마이크로 읽기</button></div><p id="speech-status" class="muted" aria-live="polite">직접 소리 내어 읽어 보세요.</p></section>';
+      $('#speak').onclick=()=>speak(w.word).catch(()=>toast('이 기기에서 음성을 재생하지 못했어요.'));
+      $('#read-mic').onclick=async()=>{const b=$('#read-mic'),s=$('#speech-status');b.disabled=true;s.textContent='듣고 있어요…';try{const heard=await recognise(w.word,'en-US');if(heard.includes(normaliseSpeech(w.word)))answer(true);else{s.textContent='다르게 인식됐어요. 다시 말해 보세요.';b.disabled=false;}}catch(e){addParentConfirm('마이크를 사용할 수 없어요 ('+e.message+').',()=>answer(true));b.disabled=false;}};
     }else if(stage==='meaning'){
       const opts=shuffle([w,...randomWords(w,3,'meaningKo')]);
-      app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,true,false,true)+'<h3>이 단어의 뜻은 무엇일까요?</h3>'+hintBox(item,w)+'<div class="choices">'+opts.map(x=>'<button class="choice" data-answer="'+esc(x.id)+'">'+esc(x.meaningKo)+'</button>').join('')+'</div></section>';
+      app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,false,false,false)+'<h3>이 단어의 뜻은 무엇일까요?</h3>'+hintBox(item,w)+'<div class="choices">'+opts.map(x=>'<button class="choice" data-answer="'+esc(x.id)+'">'+esc(x.meaningKo)+'</button>').join('')+'</div></section>';
       bindChoices(w.id);
     }else if(stage==='match'){
       const opts=shuffle([w,...randomWords(w,3)]);
@@ -208,8 +213,9 @@
     }else if(stage==='write'){
       renderWrite(w,item);return;
     }else if(stage==='recall'){
-      app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,false,false,true)+'<h3>이 단어의 뜻을 말해 보세요.</h3><p class="muted">화면을 보지 않고 뜻을 떠올린 뒤 확인을 눌러요.</p>'+hintBox(item,w)+'<div class="btn-row"><button class="btn secondary" id="recall-hint">뜻 다시 보기</button><button class="btn" id="recall-ok">기억했어요</button></div></section>';
-      $('#recall-hint').onclick=()=>answer(false);$('#recall-ok').onclick=()=>answer(true);
+      app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,true,false,false)+'<h3>이 단어의 뜻을 한국어로 말해 보세요.</h3><p class="muted">마이크 사용 전 보호자가 확인해 주세요. 음성이 온라인 음성 인식 서비스로 전송될 수 있어요. 인식 결과는 발음 평가가 아닙니다.</p>'+hintBox(item,w)+'<div class="btn-row"><button class="btn" id="recall-mic">한국어로 말하기</button><button class="btn secondary" id="recall-again" disabled>다시 생각해 봐요</button><button class="btn" id="recall-correct" disabled>맞았어요</button></div><p id="recall-status" class="muted" aria-live="polite"></p></section>';
+      $('#recall-mic').onclick=async()=>{const b=$('#recall-mic'),s=$('#recall-status');b.disabled=true;s.textContent='듣고 있어요…';try{const heard=(await recognise(w.meaningKo,'ko-KR')).filter(x=>x.length>0);const keys=w.meaningKo.split(/[、,，/·]/).map(normaliseSpeech).filter(x=>x.length>0);const ok=heard.some(t=>keys.some(k=>t===k||(k.length>1&&t.includes(k))||(t.length>1&&k.includes(t))));if(ok){s.textContent='뜻과 일치하는 표현을 인식했어요.';$('#recall-correct').disabled=false;$('#recall-again').disabled=false;}else{s.textContent='다시 생각해 보세요.';b.disabled=false;}}catch(e){addParentConfirm('한국어 음성 인식을 사용할 수 없어요 ('+e.message+').',()=>answer(true));b.disabled=false;}};
+      $('#recall-again').onclick=()=>{toast('뜻을 다시 떠올려 보세요.');$('#recall-mic').disabled=false;$('#recall-again').disabled=true;$('#recall-correct').disabled=true;};$('#recall-correct').onclick=()=>answer(true);
     }
   }
   function targetPatternLabel(t){
@@ -253,7 +259,10 @@
     const lastForWord=!nextQueue.some(x=>x.wordId===item.wordId);
     const nextState=clone(state);
     if(lastForWord&&item.kind!=='free'&&item.kind!=='pseudo'){
-      Scheduler.grade(nextState,item.wordId,!item.hadError,Date.now(),session.id);
+      if(item.kind==='new'){
+        const record=nextState.items[item.wordId];
+        if(record){record.streak=0;record.reviews=0;record.intervalDays=0;record.dueAt=Date.now()+Scheduler.DAY;record.lastGradedSessionId=null;record.lastResult='formative';}
+      }else Scheduler.grade(nextState,item.wordId,!item.hadError,Date.now(),session.id);
     }
     nextState.activeSession={...session,queue:clone(nextQueue)};
     if(!save(nextState))return;
@@ -263,12 +272,76 @@
   function renderWrite(w,item){
     const step=item.writeStep||0,labels=['1 / 3 · 점선 따라쓰기','2 / 3 · 가이드 안 직접 쓰기','3 / 3 · 독립 쓰기'];
     app.innerHTML=topbar()+'<section class="card">'+stageHeader(item)+wordCard(w,true,true,true)+'<h3>4선 영어 공책에 차례대로 써 봐요.</h3><div class="day-label"><span class="pill" id="write-stage-label">'+labels[step]+'</span><span class="muted">첫 글자: '+esc(w.word[0])+'</span></div><div class="notice">'+esc(strokeHint(w.word[0]))+'</div><div class="write-wrap"><canvas class="write-canvas" id="write-canvas" aria-label="영어 단어 쓰기 연습 영역"></canvas><div class="write-guide-arrow" aria-hidden="true" '+(step===0?'':'style="display:none"')+'></div><div class="write-tools"><button class="btn secondary small" id="clear-write">지우기</button><button class="btn secondary small" id="hint-write">획순 힌트</button><button id="write-next" class="btn '+(step===2?'hidden':'')+'" disabled>다음 단계</button><button class="btn" id="write-done" disabled>독립 쓰기 완료</button></div></div><p class="muted">점선 따라쓰기 → 4선 안 직접 쓰기 → 힌트 없이 독립 쓰기. 필기 자동 인식은 하지 않아요.</p></section>';
-    setupCanvas(w,step);$('#clear-write').onclick=clearCanvas;$('#hint-write').onclick=()=>toast(strokeHint(w.word[0]));
-    $('#write-next').onclick=()=>{
-      const q=clone(queue);q[0].writeStep=Math.min(2,step+1);
-      if(persistSession(q))renderQuestion();
-    };
-    $('#write-done').onclick=()=>answer(true);
+    setupCanvas(w,step);$('#clear-write').onclick=clearCanvas;$('#hint-write').remove();$('#write-next').remove();$('#write-done').textContent='쓰기 완료';
+    $('#write-done').onclick=async()=>{if(step<2){const q=clone(queue);q[0].writeStep=step+1;if(persistSession(q))renderQuestion();}else{const b=$('#write-done');b.disabled=true;b.textContent='획순을 따라가 봐요…';try{const played=await playStrokeOverlay(w.word);if(played)answer(true);else{toast('이 단어에는 아직 획순 경로가 없어요.');b.disabled=false;b.textContent='쓰기 완료';}}catch(_){toast('획순 표시를 재생하지 못했어요. 다시 시도해 주세요.');b.disabled=false;b.textContent='쓰기 완료';}}};
+  }
+  // Original hand-authored lowercase manuscript-style reference paths.
+  // Instructional approximations only; not a certified handwriting standard.
+  const STROKE_PATHS = {
+    a:[['M70 52 C70 28 35 26 25 48 C15 72 37 88 57 75 C67 68 70 52 70 35'],['M70 35 L70 82']],
+    b:[['M22 10 L22 82'],['M22 55 C22 30 70 27 72 55 C75 88 28 92 22 68']],
+    c:[['M70 42 C55 24 25 28 20 54 C14 82 51 91 70 70']],
+    d:[['M70 52 C70 28 35 26 25 48 C15 72 37 88 57 75 C67 68 70 52 70 35'],['M70 10 L70 82']],
+    e:[['M22 55 L69 55 C70 32 40 22 25 40 C10 58 23 84 49 84 C58 84 66 80 72 74']],
+    f:[['M24 82 L24 30 C24 8 50 4 63 15'],['M10 43 L54 43']],
+    h:[['M22 10 L22 82'],['M22 55 C25 30 65 30 68 55 L68 82']],
+    i:[['M40 42 L40 82'],['M40 18 L40 20']],
+    k:[['M22 10 L22 82'],['M66 40 L25 62 L70 82']],
+    l:[['M40 10 L40 82']],
+    m:[['M15 82 L15 40'],['M15 55 C18 28 47 28 48 55 L48 82'],['M48 55 C52 28 80 28 82 55 L82 82']],
+    o:[['M70 55 C70 30 28 25 22 52 C15 82 65 92 70 58 Z']],
+    p:[['M22 42 L22 112'],['M22 55 C25 28 68 28 70 55 C74 84 26 90 22 66']],
+    r:[['M22 82 L22 42'],['M22 58 C28 38 48 35 62 42']],
+    s:[['M68 40 C50 25 22 33 25 50 C28 60 65 57 68 72 C70 91 35 91 20 78']],
+    t:[['M40 18 L40 72 C40 86 54 88 64 80'],['M20 43 L62 43']],
+    u:[['M22 40 L22 65 C22 90 60 90 68 65 L68 40'],['M68 40 L68 82']],
+    w:[['M15 40 L30 82 L48 53 L65 82 L82 40']],
+    y:[['M20 40 L40 82 L65 40'],['M40 82 L25 112']],
+    g:[['M70 52 C70 28 35 26 25 48 C15 72 37 88 57 75 C67 68 70 52 70 35'],['M70 35 L70 92 C70 113 43 120 25 105']],
+    j:[['M40 42 L40 94 C40 108 27 112 18 104'],['M40 18 L40 20']],
+    n:[['M22 82 L22 42'],['M22 56 C26 30 67 30 68 56 L68 82']],
+    q:[['M70 52 C70 28 35 26 25 48 C15 72 37 88 57 75 C67 68 70 52 70 35'],['M70 35 L70 112']],
+    v:[['M15 40 L45 82 L75 40']],
+    x:[['M20 40 L70 82'],['M70 40 L20 82']],
+    z:[['M20 42 L70 42'],['M70 42 L20 82'],['M20 82 L70 82']]
+  };
+  async function playStrokeOverlay(word) {
+    const letters=String(word||'').toLowerCase().split('');
+    if(!letters.length || letters.some(ch=>!STROKE_PATHS[ch])) return false;
+    const wrap=$('.write-wrap');
+    if(!wrap||!$('#write-canvas')) return false;
+    wrap.querySelector('.write-stroke-overlay')?.remove();
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+    svg.setAttribute('class','write-stroke-overlay');
+    svg.setAttribute('viewBox','0 0 '+(letters.length*90)+' 130');
+    svg.setAttribute('preserveAspectRatio','none');
+    svg.setAttribute('aria-label','직접 쓴 글자 위에 획순을 순서대로 표시합니다.');
+    letters.forEach((ch,index)=>STROKE_PATHS[ch].forEach((stroke,strokeIndex)=>{
+      const path=document.createElementNS(ns,'path');
+      path.setAttribute('d',stroke[0]);
+      path.setAttribute('transform','translate('+(index*90+5)+',0)');
+      path.setAttribute('class','write-stroke-path');
+      path.setAttribute('data-letter',ch);
+      path.setAttribute('data-stroke',String(strokeIndex+1));
+      svg.appendChild(path);
+    }));
+    wrap.insertBefore(svg,wrap.querySelector('.write-tools'));
+    for(const path of Array.from(svg.querySelectorAll('path'))){
+      const length=path.getTotalLength();
+      path.style.strokeDasharray=String(length);
+      path.style.strokeDashoffset=String(length);
+      await new Promise(resolve=>{
+        const start=performance.now(),duration=420;
+        const tick=now=>{
+          const progress=Math.min(1,(now-start)/duration);
+          path.style.strokeDashoffset=String(length*(1-progress));
+          if(progress<1)requestAnimationFrame(tick);else resolve();
+        };
+        requestAnimationFrame(tick);
+      });
+      await new Promise(resolve=>setTimeout(resolve,90));
+    }
+    return true;
   }
   function strokeHint(letter){
     const h={a:'둥근 부분을 만들고 오른쪽 세로획을 내려요.',b:'세로획을 먼저 내리고 오른쪽 둥근 부분을 붙여요.',c:'오른쪽이 열린 둥근 선을 이어요.',d:'둥근 부분 뒤에 오른쪽 세로획을 올렸다 내려요.',e:'가운데 가로획에서 둥글게 연결해요.',f:'위쪽 곡선, 세로획, 가운데 가로획 순서예요.',g:'둥근 부분 뒤에 아래 꼬리를 내려요.',h:'세로획 뒤에 오른쪽 어깨를 만들어요.',i:'짧은 세로획 뒤에 점을 찍어요.',j:'아래로 꼬리를 내리고 위에 점을 찍어요.',k:'세로획 뒤에 위·아래 사선을 그어요.',l:'위에서 아래로 곧게 내려요.',m:'세로획 뒤에 둥근 어깨 두 개를 이어요.',n:'세로획 뒤에 둥근 어깨 하나를 만들어요.',o:'둥근 원을 이어 닫아요.',p:'세로획을 기준선 아래로 내리고 둥근 부분을 만들어요.',q:'둥근 부분 뒤에 아래 꼬리를 내려요.',r:'세로획 뒤에 짧은 어깨를 만들어요.',s:'위쪽 곡선에서 아래쪽 곡선으로 이어요.',t:'세로획 뒤에 가운데 가로획을 그어요.',u:'내려갔다 둥글게 올라와요.',v:'왼쪽 위에서 아래로, 오른쪽 위로 올려요.',w:'내려갔다 올라가는 선을 두 번 이어요.',x:'두 사선을 교차해요.',y:'내려갔다 올라온 뒤 아래 꼬리를 내려요.',z:'위 가로획, 대각선, 아래 가로획 순서예요.'};
@@ -276,7 +349,7 @@
   }
   function setupCanvas(w,stage){
     const canvas=$('#write-canvas');if(!canvas)return;const ctx=canvas.getContext('2d');
-    const resize=()=>{const r=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);canvas.width=r.width*dpr;canvas.height=r.height*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);drawGuides(ctx,r.width,r.height,w,stage);if(typeof canvas._inkLength==='number'){canvas._inkLength=0;canvas._hasInk=false;updateWriteActions();}};
+    const resize=()=>{const r=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);canvas.width=r.width*dpr;canvas.height=r.height*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);drawGuides(ctx,r.width,r.height,String(w.word||''),stage);if(typeof canvas._inkLength==='number'){canvas._inkLength=0;canvas._hasInk=false;updateWriteActions();}};
     resize();window.addEventListener('resize',resize,{once:true});let drawing=false,last=null;
     canvas._inkLength=0;canvas._hasInk=false;
     const point=e=>{const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
@@ -286,7 +359,7 @@
   }
   function drawGuides(ctx,w,h,word,stage){
     ctx.clearRect(0,0,w,h);ctx.strokeStyle='#d9dfd4';ctx.lineWidth=1;
-    [h*.18,h*.39,h*.62,h*.84].forEach((y,i)=>{ctx.setLineDash(i===1?[5,5]:[]);ctx.beginPath();ctx.moveTo(16,y);ctx.lineTo(w-16,y);ctx.stroke();});ctx.setLineDash([]);
+    [h*.18,h*.39,h*.62,h*.84].forEach((y,i)=>{ctx.setLineDash(i===1?[5,5]:[]);ctx.strokeStyle=i===2?'#d65b55':'#6b9bc1';ctx.lineWidth=i===2?2.4:1.6;ctx.beginPath();ctx.moveTo(16,y);ctx.lineTo(w-16,y);ctx.stroke();});ctx.setLineDash([]);
     if(stage===0){ctx.save();ctx.font='700 '+Math.min(58,w/7)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#bdc8b7';ctx.lineWidth=1.6;ctx.setLineDash([2,5]);ctx.strokeText(word,w/2,h*.52);ctx.setLineDash([]);ctx.fillStyle='#7f9279';ctx.beginPath();ctx.arc(20,h*.52,4,0,Math.PI*2);ctx.fill();ctx.font='11px sans-serif';ctx.textAlign='left';ctx.fillText('시작점',28,h*.52-10);ctx.beginPath();ctx.moveTo(25,h*.52);ctx.lineTo(42,h*.52);ctx.lineTo(36,h*.52-4);ctx.moveTo(42,h*.52);ctx.lineTo(36,h*.52+4);ctx.strokeStyle='#7f9279';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();}
   }
   function updateWriteActions(){
