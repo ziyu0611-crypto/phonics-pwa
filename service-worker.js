@@ -1,4 +1,4 @@
-const CACHE='sorinae-phonics-v5.1-mic-retry-v1';
+const CACHE='sorinae-phonics-v5.1-card-wave-v1';
 const FILES=['./','./index.html','./styles.css','./scheduler.js','./app.js','./manifest.webmanifest','./icon.svg','./data/words.json',...['ship','shop','shut','shed','shell','fish','dish','wash','cash','brush','shark','sheep','shirt','shelf','shape','fresh','flash','crash','shampoo','wish'].map(x=>'./assets/twemoji/'+x+'.svg')];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
