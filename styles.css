@@ -89,6 +89,9 @@ p { line-height:1.65; }
 @media (max-width:680px) {
   .app-shell { padding-left:14px; padding-right:14px; }
   .topbar-actions .pill { display:none; }
+  .topbar-actions { gap:5px; }
+  .topbar-actions .btn { padding:7px 8px; font-size:11px; }
+  .brand small { display:none; }
   .hero-grid,.grid-two { grid-template-columns:1fr; }
   .stats { gap:7px; }
   .stat { padding:11px; }

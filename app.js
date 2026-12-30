@@ -3,7 +3,7 @@
   const app=document.getElementById('app'), Scheduler=window.PhonicsSchedulerV2;
   const CVC=[{word:'cat',phonemeHint:'/kæt/'},{word:'map',phonemeHint:'/mæp/'},{word:'sun',phonemeHint:'/sʌn/'},{word:'bed',phonemeHint:'/bɛd/'},{word:'sit',phonemeHint:'/sɪt/'},{word:'hot',phonemeHint:'/hɑt/'}];
   const EMOJI={ship:'🚢',shop:'🏪',shed:'🏠',shell:'🐚',fish:'🐟',dish:'🍽️',wash:'🫧',cash:'💵',brush:'🪥',shark:'🦈',sheep:'🐑',shirt:'👕',shelf:'📚',shape:'🔷',chin:'🙂',chip:'🍟',peach:'🍑',beach:'🏖️',chair:'🪑',cheese:'🧀',phone:'📱',photo:'🖼️',dolphin:'🐬',wheel:'🛞',whale:'🐋',queen:'👑',duck:'🦆',clock:'🕒',snack:'🍪',pocket:'👖',song:'🎵',ring:'💍',king:'👑',wing:'🪽',bank:'🏦',tank:'🐠',pink:'🩷',drink:'🥤',blanket:'🛏️',flag:'🚩',plum:'🟣',sled:'🛷',swim:'🏊',frog:'🐸',drum:'🥁',crab:'🦀',plant:'🪴',truck:'🚚',brick:'🧱',cake:'🎂',time:'⏰',home:'🏡',cube:'🧊',rain:'🌧️',boat:'⛵',seed:'🌱',green:'🟢',star:'⭐',fork:'🍴',bird:'🐦',nurse:'🩺',knee:'🦵'};
-  const STAGE_LABEL={rule:'소리 규칙',read:'소리 내어 읽기',meaning:'뜻 고르기',match:'그림과 단어 연결',listen:'듣고 고르기',find:'철자 조합 찾기',spell:'철자 조립',write:'4선 쓰기',recall:'기억 꺼내기'};
+  const STAGE_LABEL={rule:'소리 규칙',read:'소리 내어 읽기',meaning:'뜻 고르기',match:'그림과 단어 연결',listen:'듣고 고르기',find:'철자 조합 찾기',spell:'철자 조립',write:'4선 쓰기'};
   const RULES={
     sh:'sh는 /ʃ/ 소리예요. ship처럼 입술을 살짝 오므리고 바람을 내요.',
     ch:'ch는 /tʃ/ 소리예요. chip처럼 짧게 끊어 소리 내요.',
@@ -29,7 +29,7 @@
     kn:'단어 첫머리 kn에서는 k를 소리 내지 않고 n으로 시작해요.',
     wr:'단어 첫머리 wr에서는 w를 소리 내지 않고 r로 시작해요.'
   };
-  let words=[],pseudoWords=[],state=Scheduler.freshState(),queue=[],session=null,timer=null,currentSpell=[],micStream=null,micContext=null,micFrame=0;
+  let words=[],pseudoWords=[],state=Scheduler.freshState(),queue=[],session=null,timer=null,currentSpell=[],micStream=null,micContext=null,micFrame=0,backAction=null;
   const $=(s,b=document)=>b.querySelector(s);
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const clone=x=>JSON.parse(JSON.stringify(x));
@@ -47,13 +47,24 @@
     const draw=()=>{if(!micContext)return;analyser.getByteTimeDomainData(data);const peak=data.reduce((n,value)=>Math.max(n,Math.abs(value-128)),0),gain=Math.min(14,height*.36/Math.max(peak,1));ctx.clearRect(0,0,width,height);ctx.beginPath();ctx.strokeStyle='#c9d3c4';ctx.lineWidth=1;ctx.moveTo(0,height/2);ctx.lineTo(width,height/2);ctx.stroke();ctx.beginPath();data.forEach((value,index)=>{const x=index/(data.length-1)*width,y=Math.max(4,Math.min(height-4,height/2+(value-128)*gain));index?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.strokeStyle='#435f40';ctx.lineWidth=3.5;ctx.lineCap='round';ctx.lineJoin='round';ctx.shadowBlur=4;ctx.shadowColor='rgba(67,95,64,.35)';ctx.stroke();ctx.shadowBlur=0;micFrame=requestAnimationFrame(draw);};draw();
   }
   function stopMicCapture(){if(micFrame)cancelAnimationFrame(micFrame);micFrame=0;if(micStream)micStream.getTracks().forEach(track=>track.stop());micStream=null;if(micContext){const context=micContext;micContext=null;context.close().catch(()=>{});}}
-  async function beginReadCapture(button,canvas,status,onComplete,onStart=()=>{},fallbackText='마이크 없이 읽었어요'){
+  function startLocalRecognition(){
+    const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Recognition)return null;
+    let recognition;try{recognition=new Recognition();if(!('processLocally'in recognition))return null;recognition.processLocally=true;recognition.lang='en-US';recognition.continuous=false;recognition.interimResults=false;recognition.maxAlternatives=1;}catch(_){return null;}
+    let resolveDone,heard=[];const done=new Promise(resolve=>{resolveDone=resolve;});let finished=false;
+    const finish=()=>{if(finished)return;finished=true;resolveDone(heard);};
+    recognition.onresult=event=>{const transcript=event.results?.[0]?.[0]?.transcript;heard=transcript?[normaliseSpeech(transcript)]:[];};
+    recognition.onerror=finish;recognition.onend=finish;
+    try{recognition.start();}catch(_){return null;}
+    return {done,stop(){try{recognition.stop();}catch(_){finish();}},abort(){try{recognition.abort();}catch(_){finish();}}};
+  }
+  async function beginReadCapture(button,canvas,status,onComplete,onStart=()=>{},fallbackText='마이크 없이 읽었어요',checkWord=''){
     $('#mic-fallback')?.remove();
     onStart();
+    const recognition=checkWord?startLocalRecognition():null;
     button.disabled=true;status.textContent='말하는 소리가 파형으로 보여요. 끝나면 “읽기 완료”를 눌러 주세요.';
-    const finish=()=>{stopMicCapture();onComplete();button.textContent='다시 읽기';button.disabled=false;button.onclick=()=>beginReadCapture(button,canvas,status,onComplete,onStart,fallbackText);};
+    const finish=async()=>{button.disabled=true;status.textContent='음성을 확인하고 있어요…';stopMicCapture();let heard=null;if(recognition){recognition.stop();heard=await Promise.race([recognition.done,new Promise(resolve=>setTimeout(()=>resolve(null),1800))]);}onComplete(heard);button.textContent='다시 읽기';button.disabled=false;button.onclick=()=>beginReadCapture(button,canvas,status,onComplete,onStart,fallbackText,checkWord);};
     try{await startMicCapture(canvas);button.textContent='읽기 완료';button.disabled=false;button.onclick=finish;}
-    catch(error){stopMicCapture();status.textContent=error.message==='timeout'?'마이크 연결이 시간 초과됐어요. 권한이나 연결을 확인한 뒤 다시 시도하거나, 마이크 없이 직접 읽고 완료할 수 있어요.':'마이크를 켤 수 없어요. 다시 시도하거나 마이크 없이 직접 읽고 완료할 수 있어요.';button.textContent='마이크 다시 연결';button.disabled=false;button.onclick=()=>beginReadCapture(button,canvas,status,onComplete,onStart,fallbackText);const fallback=document.createElement('button');fallback.id='mic-fallback';fallback.type='button';fallback.className='btn secondary';fallback.textContent=fallbackText;fallback.onclick=finish;status.after(fallback);}
+    catch(error){recognition?.abort();stopMicCapture();status.textContent=error.message==='timeout'?'마이크 연결이 시간 초과됐어요. 권한이나 연결을 확인한 뒤 다시 시도하거나, 마이크 없이 직접 읽고 완료할 수 있어요.':'마이크를 켤 수 없어요. 다시 시도하거나 마이크 없이 직접 읽고 완료할 수 있어요.';button.textContent='마이크 다시 연결';button.disabled=false;button.onclick=()=>beginReadCapture(button,canvas,status,onComplete,onStart,fallbackText,checkWord);const fallback=document.createElement('button');fallback.id='mic-fallback';fallback.type='button';fallback.className='btn secondary';fallback.textContent=fallbackText;fallback.onclick=finish;status.after(fallback);}
   }
   const emoji=w=>({ship:'ship',shop:'shop',shut:'shut',shed:'shed',shell:'shell',fish:'fish',dish:'dish',wash:'wash',cash:'cash',brush:'brush',shark:'shark',sheep:'sheep',shirt:'shirt',shelf:'shelf',shape:'shape',fresh:'fresh',flash:'flash',crash:'crash',shampoo:'shampoo',wish:'wish'}[w.word]?'<img src="./assets/twemoji/'+({ship:'ship',shop:'shop',shut:'shut',shed:'shed',shell:'shell',fish:'fish',dish:'dish',wash:'wash',cash:'cash',brush:'brush',shark:'shark',sheep:'sheep',shirt:'shirt',shelf:'shelf',shape:'shape',fresh:'fresh',flash:'flash',crash:'crash',shampoo:'shampoo',wish:'wish'}[w.word])+'.svg" alt="'+esc(w.meaningKo||w.word)+'" loading="lazy">':esc(EMOJI[w.word]||'🔤'));
   const byId=id=>words.find(w=>w.id===id)||pseudoWords.find(w=>w.id===id);
@@ -65,9 +76,21 @@
     let el=$('#toast');if(!el){el=document.createElement('div');el.id='toast';el.className='notice';app.appendChild(el);}
     el.textContent=message;
   }
-  function readingFeedback(w){return '<strong>잘했어요!</strong> '+esc(w.word)+'는 <strong>'+esc(w.phonemeHint||targetLabel(w))+'</strong>처럼 읽어요. 한 번 더 따라 읽어 보세요.';}
+  function showPronunciationResult(w,heard,feedback,choices,prefix,onCorrect,onRetry,onHelp){
+    const target=normaliseSpeech(w.word),match=Array.isArray(heard)&&heard.includes(target);
+    const status=$('#'+(prefix==='read'?'speech-status':'placement-status'));
+    $('#mic-fallback')?.remove();
+    $('#'+prefix+'-mic')?.classList.add('hidden');
+    if(status)status.textContent=match?'단어를 확인했어요.':heard===null?'이 브라우저에서 로컬 음성 인식을 사용할 수 없어요.':'다시 천천히 읽어 보세요.';
+    feedback.innerHTML=match?'<strong>'+esc(w.word)+'로 들렸어요.</strong>':heard?.length?'“'+esc(heard.join(', '))+'”로 들렸어요.':heard===null?'이 기기에서 사용할 수 있는 로컬 음성 인식으로 단어를 확인하지 못했어요.':'말소리를 확인하지 못했어요. 다시 말하거나 도움을 눌러 주세요.';
+    feedback.classList.remove('hidden');
+    choices.innerHTML=match?'<button class="btn" id="'+prefix+'-correct">맞았어요</button>':'<button class="btn" id="'+prefix+'-retry">다시 말하기</button><button class="btn secondary" id="'+prefix+'-help">도움이 필요해요</button>';
+    choices.classList.remove('hidden');
+    if(match)$('#'+prefix+'-correct').onclick=onCorrect;
+    else{$('#'+prefix+'-retry').onclick=onRetry;$('#'+prefix+'-help').onclick=()=>{feedback.innerHTML='<strong>'+esc(w.word)+'는 '+esc(w.phonemeHint||targetLabel(w))+'처럼 읽어요.</strong><br>'+esc(ruleFor(w));choices.innerHTML='<button class="btn" id="'+prefix+'-retry">다시 말하기</button>';$('#'+prefix+'-retry').onclick=onRetry;onHelp?.();};}
+  }
   function topbar(){
-    return '<header class="topbar"><div class="brand"><span class="brand-mark">소</span><div><h1>소리내 파닉스</h1><small>Sorinae Phonics · 직접 소리 내고, 쓰면서 끝까지 익히는 파닉스</small></div></div><div class="topbar-actions"><span class="pill">기기 안에 기록</span><button class="btn secondary" id="app-refresh" type="button">업데이트 확인</button></div></header>';
+    return '<header class="topbar"><div class="brand"><span class="brand-mark">소</span><div><h1>소리내 파닉스</h1><small>Sorinae Phonics · 직접 소리 내고, 쓰면서 끝까지 익히는 파닉스</small></div></div><div class="topbar-actions">'+(backAction?'<button class="btn secondary" id="app-back" type="button">뒤로</button>':'')+'<span class="pill">기기 안에 기록</span><button class="btn secondary" id="app-refresh" type="button">업데이트 확인</button></div></header>';
   }
   function targetLabel(w){
     const t=w.targetGrapheme;
@@ -92,10 +115,10 @@
   function makeStages(w,kind){
     if(kind==='free')return ['read','meaning'];
     if(kind==='pseudo')return ['read','find','spell'];
-    if(kind==='due')return ['read','meaning','listen','recall'];
+    if(kind==='due')return ['read','meaning','listen'];
     const stages=['rule','read','meaning'];
     if(emoji(w)!=='🔤')stages.push('match');
-    stages.push('listen','find','spell','write','recall');
+    stages.push('listen','find','spell','write');
     return stages;
   }
   function makeQueue(plan){
@@ -130,18 +153,18 @@
   }
   function renderPlacement(){
     const n=state.placementAnswers?.length||0,answers=state.placementAnswers||[],item=CVC[n];
+    backAction=()=>{if(!n){renderWelcome();return;}const next={...state,placementAnswers:answers.slice(0,-1)};if(save(next))renderPlacement();};
     if(!item){
       const score=answers.filter(Boolean).length,pass=score>=5;
       const next={...state,placementDone:true,placementPassed:pass,remediationRemaining:pass?0:2,placementScore:score,studyDay:1};
       if(save(next))renderPlacementResult(score);return;
     }
-    app.innerHTML=topbar()+'<section class="hero"><div class="eyebrow">시작 전 읽기 확인</div><h2>먼저 짧게 읽어볼까요?</h2><p class="muted">마이크 파형은 이 기기에서만 보여 주며 녹음이나 음성 전송은 하지 않아요. 직접 소리 내어 읽고 ‘읽을 수 있었어요’ 또는 ‘아직 어려워요’를 골라 주세요.</p><div class="day-label"><span class="pill">문항 '+(n+1)+' / 6</span><span class="muted">'+('●'.repeat(n))+('○'.repeat(6-n))+'</span></div><div class="word-card"><div class="eyebrow">짧은 모음 단어</div><div class="word">'+item.word+'</div><p class="muted">첫소리·모음·끝소리를 이어 읽어 보세요.</p><canvas class="mic-waveform" id="placement-wave" aria-label="말소리에 반응하는 마이크 입력 파형"></canvas></div><div class="btn-row"><button class="btn" id="placement-mic">마이크로 읽기</button><button class="btn secondary" id="read-help">도움이 필요해요</button></div><p id="placement-status" class="muted" aria-live="polite"></p><div id="placement-feedback" class="notice hidden"></div><div id="placement-choice" class="btn-row hidden"><button class="btn" id="placement-readable">읽을 수 있었어요</button><button class="btn secondary" id="placement-needs-help">아직 어려워요</button></div></section>';
-    const status=$('#placement-status'),feedback=$('#placement-feedback');
-    $('#placement-mic').onclick=()=>beginReadCapture($('#placement-mic'),$('#placement-wave'),status,()=>{feedback.innerHTML=readingFeedback(item);feedback.classList.remove('hidden');$('#placement-choice').classList.remove('hidden');status.textContent='한 번 더 읽으려면 다시 읽기를 눌러 주세요.';},()=>{feedback.classList.add('hidden');$('#placement-choice').classList.add('hidden');});
-    $('#placement-readable').onclick=()=>placementAnswer(true);$('#placement-needs-help').onclick=()=>placementAnswer(false);
-    $('#read-help').onclick=()=>placementAnswer(false);
+    app.innerHTML=topbar()+'<section class="hero"><div class="eyebrow">시작 전 읽기 확인</div><h2>먼저 짧게 읽어볼까요?</h2><p class="muted">마이크 파형은 이 기기에서만 보여 주며 녹음이나 음성 전송은 하지 않아요. 영어 단어를 읽으면 기기 안에서 들은 결과를 확인합니다.</p><div class="day-label"><span class="pill">문항 '+(n+1)+' / 6</span><span class="muted">'+('●'.repeat(n))+('○'.repeat(6-n))+'</span></div><div class="word-card"><div class="eyebrow">짧은 모음 단어</div><div class="word">'+item.word+'</div><p class="muted">첫소리·모음·끝소리를 이어 읽어 보세요.</p><canvas class="mic-waveform" id="placement-wave" aria-label="말소리에 반응하는 마이크 입력 파형"></canvas></div><div class="btn-row"><button class="btn" id="placement-mic">마이크로 읽기</button></div><p id="placement-status" class="muted" aria-live="polite"></p><div id="placement-feedback" class="notice hidden" aria-live="polite"></div><div id="placement-choice" class="btn-row hidden"></div></section>';
+    const status=$('#placement-status'),feedback=$('#placement-feedback'),choices=$('#placement-choice');
+    $('#placement-mic').onclick=()=>beginReadCapture($('#placement-mic'),$('#placement-wave'),status,heard=>showPronunciationResult(item,heard,feedback,choices,'placement',()=>placementAnswer(true),()=>{const button=$('#placement-mic');button.classList.remove('hidden');button.click();}),()=>{const button=$('#placement-mic');button.classList.remove('hidden');feedback.classList.add('hidden');choices.classList.add('hidden');},'마이크 없이 읽었어요',item.word);
   }
   function renderWelcome(){
+    backAction=null;
     app.innerHTML=topbar()+'<section class="hero"><div class="eyebrow">6주 파닉스 학습</div><h2>소리와 글자를 차근차근 연결해요.</h2><p class="muted">읽기·뜻·듣기·철자·쓰기를 순서대로 연습하고, 틀린 단계는 다시 해요. 먼저 짧은 읽기 확인을 한 뒤 원하는 학습 단계를 고를 수 있어요.</p><div class="notice">읽기 파형은 기기 안에서만 표시하고 저장하거나 전송하지 않아요. 마이크를 사용할 수 없어도 직접 읽고 완료할 수 있습니다.</div><div class="btn-row"><button class="btn" id="welcome-start">읽기 확인 시작</button></div></section>';
     $('#welcome-start').onclick=()=>{const next={...state,welcomeSeen:true};if(save(next))renderPlacement();};
   }
@@ -150,29 +173,35 @@
     const next={...state,placementAnswers:[...(state.placementAnswers||[]),ok]};if(save(next))renderPlacement();
   }
   function renderPlacementResult(score){
+    backAction=()=>{const next={...state,placementDone:false,placementAnswers:(state.placementAnswers||[]).slice(0,-1)};if(save(next))renderPlacement();};
     const pass=score>=5;
     app.innerHTML=topbar()+'<section class="hero"><div class="eyebrow">읽기 확인 결과</div><h2>'+(pass?'좋아요! 원하는 단계부터 시작할 수 있어요.':'CVC를 조금 더 연습해요.')+'</h2><p class="muted">6개 중 '+score+'개를 읽을 수 있다고 체크했어요.</p><div class="stats"><div class="stat"><strong>'+score+'/6</strong><span>읽기 확인</span></div><div class="stat"><strong>'+(pass?'통과':'보충')+'</strong><span>시작 단계</span></div><div class="stat"><strong>'+(pass?'0':'2회')+'</strong><span>보충 연습</span></div></div><div class="notice">'+(pass?'CVC 복습은 이후 활동에 조금씩 섞습니다.':'CVC 보충 활동을 2회 진행한 뒤 단계를 선택합니다.')+'</div><div class="btn-row"><button class="btn" id="go-next">'+(pass?'단계 선택':'보충 연습 시작')+'</button></div></section>';
     $('#go-next').onclick=()=>pass?renderLevelSelect():renderRemediation();
   }
   function renderRemediation(){
+    backAction=()=>renderPlacementResult(state.placementScore||0);
     const left=state.remediationRemaining||0;if(left<=0){renderLevelSelect();return;}
     const item=CVC[(2-left)%CVC.length];
     app.innerHTML=topbar()+'<section class="hero"><div class="eyebrow">CVC 보충 '+(3-left)+' / 2</div><h2>짧은 모음 소리를 다시 살펴봐요.</h2><p class="muted">단어를 보고 소리 내어 읽은 뒤, 읽을 수 있으면 완료를 눌러 주세요.</p><div class="word-card"><div class="word">'+item.word+'</div><p class="muted">첫소리·모음·끝소리를 차례로 확인해요.</p></div><button class="btn" id="remediate-done">연습했어요</button></section>';
     $('#remediate-done').onclick=()=>{const next={...state,remediationRemaining:left-1};if(save(next))renderRemediation();};
   }
   function renderHome(){
+    backAction=null;
     if(!state.placementDone){renderPlacement();return;}
     if(!state.placementPassed&&state.remediationRemaining>0){renderRemediation();return;}
     const due=Scheduler.due(state,Date.now()).length,introduced=Object.keys(state.items).length,mastered=Object.values(state.items).filter(x=>x.mastered).length,pct=Math.round(introduced/120*100);
     app.innerHTML=topbar()+'<section class="hero"><div class="hero-copy"><div class="eyebrow">오늘의 학습 · Day '+Math.min(state.studyDay,42)+' / 42</div><h2>조금씩 읽다 보면,<br>어느새 혼자 읽을 수 있어요.</h2><p class="muted">새 단어는 규칙부터 마지막 회상까지 순서대로 연습해요. 틀리면 같은 단계에서 다시 시도하고, 다음 단계로 건너뛸 수 없어요.</p></div><div class="stats"><div class="stat"><strong>'+introduced+'</strong><span>학습 시작 단어</span></div><div class="stat"><strong>'+due+'</strong><span>오늘 복습할 단어</span></div><div class="stat"><strong>'+mastered+'</strong><span>숙달 완료</span></div></div><div class="day-label"><strong>120개 단어 학습 진행</strong><span class="muted">'+pct+'%</span></div><div class="progress"><span style="width:'+pct+'%"></span></div><div class="btn-row"><button class="btn" id="start-session">오늘 20분 학습 시작 · '+state.selectedWeek+'단계</button><button class="btn secondary" id="choose-level">단계 선택</button><button class="btn secondary" id="free-practice">자유 연습</button><button class="btn ghost" id="pseudo-practice">가짜 단어 읽기</button></div></section><div class="grid-two"><section class="card"><div class="eyebrow">오늘의 구성</div><h3>복습 먼저, 새 단어는 최대 4개</h3><p class="muted">복습이 8개 이상 밀리면 신규를 최대 2개, 12개 이상이면 신규를 쉬고 복습합니다.</p></section><section class="card soft"><div class="eyebrow">학습 기록</div><h3>진도와 현재 단계 자동 저장</h3><p class="muted">새로고침하거나 앱을 닫아도 진행 중인 단어와 단계부터 이어서 학습합니다.</p></section></div><p class="footer-note">진도는 이 브라우저의 기기에 저장됩니다. 다른 기기와 자동 동기화되지 않아요.</p>';
-    $('#start-session').onclick=()=>startSession(false);$('#choose-level').onclick=renderLevelSelect;$('#free-practice').onclick=()=>startSession(true);$('#pseudo-practice').onclick=()=>startPseudoPractice();
+    $('#start-session').textContent=state.activeSession?'이어서 학습하기 · '+state.selectedWeek+'단계':'오늘 20분 학습 시작 · '+state.selectedWeek+'단계';
+    $('#start-session').onclick=()=>state.activeSession?resumeSession():startSession(false);$('#choose-level').onclick=()=>renderLevelSelect(true);$('#free-practice').onclick=()=>startSession(true);$('#pseudo-practice').onclick=()=>startPseudoPractice();
   }
   const LEVELS=['sh','ch · th','ph · wh · qu · ck','ng · nk','자음군','장모음 · r통제 · 묵음'];
-  function renderLevelSelect(){
+  function renderLevelSelect(fromHome=false){
+    backAction=fromHome?()=>renderHome():()=>renderPlacementResult(state.placementScore||0);
     app.innerHTML=topbar()+'<section class="hero"><div class="eyebrow">학습 단계 선택</div><h2>어느 소리부터 연습할까요?</h2><p class="muted">선택한 단계의 새 단어를 배우고, 복습할 단어는 모든 단계에서 함께 가져옵니다.</p><div class="choices">'+LEVELS.map((label,i)=>'<button class="choice" data-level="'+(i+1)+'"><strong>'+ (i+1)+'단계</strong><br>'+label+'</button>').join('')+'</div></section>';
     app.querySelectorAll('[data-level]').forEach(btn=>btn.onclick=()=>{const next={...state,selectedWeek:Number(btn.dataset.level)};if(save(next))renderHome();});
   }
   function startSession(free){
+    if(state.activeSession){resumeSession();return;}
     const now=Date.now();
     if(free){
       const q=shuffle(words.filter(w=>w.kind==='real')).slice(0,6).flatMap(w=>['read','meaning'].map(stage=>({wordId:w.id,kind:'free',stage,attempts:0,hadError:false,writeStep:0})));
@@ -182,6 +211,7 @@
     startActiveSession(q,false,now,plan.state,'s');
   }
   function startPseudoPractice(){
+    if(state.activeSession){resumeSession();return;}
     const now=Date.now(),q=pseudoWords.flatMap(w=>['read','find','spell'].map(stage=>({wordId:w.id,kind:'pseudo',stage,attempts:0,hadError:false,writeStep:0})));
     startActiveSession(q,true,now,null,'p');
   }
@@ -196,7 +226,7 @@
   function hintBox(item,w){
     if((item.attempts||0)<2)return '';
     let hint='천천히 다시 살펴보고 한 번 더 해봐요.';
-    if(item.stage==='meaning'||item.stage==='recall')hint='뜻 힌트: '+esc(w.meaningKo);
+    if(item.stage==='meaning')hint='뜻 힌트: '+esc(w.meaningKo);
     else if(item.stage==='find'||item.stage==='rule')hint='오늘의 글자 조합: '+esc(targetLabel(w));
     else if(item.stage==='spell')hint='첫 글자 힌트: '+esc(w.word[0]);
     else if(item.stage==='listen')hint='소리를 다시 듣고 단어를 골라요.';
@@ -207,16 +237,17 @@
     const item=currentItem();
     if(item.kind==='reminder'){queue.shift();renderQuestion();return;}
     const w=currentWord();if(!w){queue.shift();renderQuestion();return;}
+    backAction=()=>renderHome();
     const stage=item.stage||'read',attempts=item.attempts||0;
+    if(stage==='recall'){answer(true);return;}
     const head=stageHeader(item);
     if(stage==='rule'){
       app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,true,true,true)+'<div class="notice"><strong>오늘의 소리 규칙</strong><br>'+esc(ruleFor(w))+'</div>'+hintBox(item,w)+'<div class="btn-row"><button class="btn" id="stage-done">규칙을 확인했어요</button></div></section>';
       $('#stage-done').onclick=()=>answer(true);
     }else if(stage==='read'){
-      app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,true,true,true,'read-wave')+'<div class="notice">글자 조합 <span class="rule-chip">'+esc(targetLabel(w))+'</span>을 찾아 천천히 읽어요. 마이크 파형은 기기 안에서만 표시하고 녹음·전송하지 않습니다.</div>'+hintBox(item,w)+'<div class="btn-row"><button class="btn" id="read-mic">마이크로 읽기</button></div><p id="speech-status" class="muted" aria-live="polite">직접 소리 내어 읽어 보세요.</p><div id="read-feedback" class="notice hidden"></div><div class="btn-row"><button class="btn secondary hidden" id="read-continue">다음 단계</button></div></section>';
-      const status=$('#speech-status'),feedback=$('#read-feedback');
-      $('#read-mic').onclick=()=>beginReadCapture($('#read-mic'),$('#read-wave'),status,()=>{feedback.innerHTML=readingFeedback(w);feedback.classList.remove('hidden');$('#read-continue').classList.remove('hidden');status.textContent='원하면 다시 읽기를 눌러 한 번 더 따라 해 보세요.';},()=>{feedback.classList.add('hidden');$('#read-continue').classList.add('hidden');});
-      $('#read-continue').onclick=()=>answer(true);
+      app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,true,true,true,'read-wave')+'<div class="notice">글자 조합 <span class="rule-chip">'+esc(targetLabel(w))+'</span>을 찾아 천천히 읽어요. 기기 안에서 음성 인식이 지원되면 읽은 결과를 확인합니다.</div>'+hintBox(item,w)+'<div class="btn-row"><button class="btn" id="read-mic">마이크로 읽기</button></div><p id="speech-status" class="muted" aria-live="polite">영어 단어를 또박또박 읽어 보세요.</p><div id="read-feedback" class="notice hidden" aria-live="polite"></div><div id="read-choices" class="btn-row hidden"></div></section>';
+      const status=$('#speech-status'),feedback=$('#read-feedback'),choices=$('#read-choices');
+      $('#read-mic').onclick=()=>beginReadCapture($('#read-mic'),$('#read-wave'),status,heard=>showPronunciationResult(w,heard,feedback,choices,'read',()=>answer(true),()=>{const button=$('#read-mic');button.classList.remove('hidden');button.click();}),()=>{const button=$('#read-mic');button.classList.remove('hidden');feedback.classList.add('hidden');choices.classList.add('hidden');},'마이크 없이 읽었어요',w.word);
     }else if(stage==='meaning'){
       const opts=shuffle([w,...meaningDistractors(w,3)]);
       app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,false,false,false)+'<h3>이 단어의 뜻은 무엇일까요?</h3>'+hintBox(item,w)+'<div class="choices">'+opts.map(x=>'<button class="choice" data-answer="'+esc(x.id)+'">'+esc(x.meaningKo)+'</button>').join('')+'</div></section>';
@@ -245,11 +276,6 @@
       bindSpell(w);
     }else if(stage==='write'){
       renderWrite(w,item);return;
-    }else if(stage==='recall'){
-      app.innerHTML=topbar()+'<section class="card">'+head+wordCard(w,true,false,false,'recall-wave')+'<h3>이 단어의 뜻을 한국어로 말해 보세요.</h3><p class="muted">말하는 소리의 파형만 기기 안에 표시하고 녹음·전송하지 않습니다.</p>'+hintBox(item,w)+'<div class="btn-row"><button class="btn" id="recall-mic">한국어로 말하기</button><button class="btn secondary hidden" id="recall-done">다 했어요</button></div><p id="recall-status" class="muted" aria-live="polite"></p><div id="recall-feedback" class="notice hidden"></div></section>';
-      const status=$('#recall-status'),feedback=$('#recall-feedback');
-      $('#recall-mic').onclick=()=>beginReadCapture($('#recall-mic'),$('#recall-wave'),status,()=>{feedback.innerHTML='<strong>잘했어요!</strong> “'+esc(w.meaningKo)+'” 뜻이에요. 한 번 더 말해 보세요.';feedback.classList.remove('hidden');$('#recall-done').classList.remove('hidden');status.textContent='원하면 다시 말하기를 눌러 한 번 더 연습해요.';},()=>{feedback.classList.add('hidden');$('#recall-done').classList.add('hidden');},'마이크 없이 말했어요');
-      $('#recall-done').onclick=()=>answer(true);
     }
   }
   function targetPatternLabel(t){
@@ -352,13 +378,13 @@
     wrap.querySelector('.write-stroke-overlay')?.remove();
     const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
     svg.setAttribute('class','write-stroke-overlay');
-    svg.setAttribute('viewBox','0 0 '+(letters.length*90)+' 130');
+    svg.setAttribute('viewBox','0 0 '+(letters.length*90)+' 220');
     svg.setAttribute('preserveAspectRatio','none');
     svg.setAttribute('aria-label','직접 쓴 글자 위에 획순을 순서대로 표시합니다.');
     letters.forEach((ch,index)=>STROKE_PATHS[ch].forEach((stroke,strokeIndex)=>{
       const path=document.createElementNS(ns,'path');
       path.setAttribute('d',stroke[0]);
-      path.setAttribute('transform','translate('+(index*90+5)+',0)');
+      path.setAttribute('transform','translate('+(index*90+5)+',54)');
       path.setAttribute('class','write-stroke-path');
       path.setAttribute('data-letter',ch);
       path.setAttribute('data-stroke',String(strokeIndex+1));
@@ -399,7 +425,7 @@
   function drawGuides(ctx,w,h,word,stage){
     ctx.clearRect(0,0,w,h);ctx.strokeStyle='#d9dfd4';ctx.lineWidth=1;
     [h*.18,h*.39,h*.62,h*.84].forEach((y,i)=>{ctx.setLineDash(i===1?[5,5]:[]);ctx.strokeStyle=i===2?'#d65b55':'#6b9bc1';ctx.lineWidth=i===2?2.4:1.6;ctx.beginPath();ctx.moveTo(16,y);ctx.lineTo(w-16,y);ctx.stroke();});ctx.setLineDash([]);
-    if(stage===0){ctx.save();ctx.font='700 '+Math.min(58,w/7)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#bdc8b7';ctx.lineWidth=1.6;ctx.setLineDash([2,5]);ctx.strokeText(word,w/2,h*.52);ctx.setLineDash([]);ctx.fillStyle='#7f9279';ctx.beginPath();ctx.arc(20,h*.52,4,0,Math.PI*2);ctx.fill();ctx.font='11px sans-serif';ctx.textAlign='left';ctx.fillText('시작점',28,h*.52-10);ctx.beginPath();ctx.moveTo(25,h*.52);ctx.lineTo(42,h*.52);ctx.lineTo(36,h*.52-4);ctx.moveTo(42,h*.52);ctx.lineTo(36,h*.52+4);ctx.strokeStyle='#7f9279';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();}
+    if(stage===0){ctx.save();const font='"Chalkboard SE","Comic Sans MS",sans-serif';ctx.font='700 100px '+font;const measure=ctx.measureText(word),xHeight=ctx.measureText('x').actualBoundingBoxAscent||52,fontSize=Math.min(h*.23*100/xHeight,(w-48)*100/Math.max(measure.width,1)),baseline=h*.62;ctx.font='700 '+fontSize+'px '+font;ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.strokeStyle='#bdc8b7';ctx.lineWidth=1.6;ctx.setLineDash([2,5]);ctx.strokeText(word,w/2,baseline);ctx.setLineDash([]);ctx.fillStyle='#7f9279';ctx.beginPath();ctx.arc(20,baseline,4,0,Math.PI*2);ctx.fill();ctx.font='11px sans-serif';ctx.textAlign='left';ctx.fillText('시작점',28,baseline-10);ctx.beginPath();ctx.moveTo(25,baseline);ctx.lineTo(42,baseline);ctx.lineTo(36,baseline-4);ctx.moveTo(42,baseline);ctx.lineTo(36,baseline+4);ctx.strokeStyle='#7f9279';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();}
   }
   function updateWriteActions(){
     const c=$('#write-canvas'),done=$('#write-done');
@@ -419,6 +445,7 @@
     });
   }
   function renderSessionDone(){
+    backAction=()=>renderHome();
     if(timer)clearInterval(timer);
     app.innerHTML=topbar()+'<section class="hero"><div class="eyebrow">오늘 학습 완료</div><h2>오늘도 한 걸음 나아갔어요.</h2><p class="muted">모든 단계가 순서대로 완료됐어요. 진행 중 저장된 기록은 다음 학습에도 이어집니다.</p><div class="stats"><div class="stat"><strong>'+state.studyDay+'</strong><span>현재 학습일</span></div><div class="stat"><strong>'+Object.keys(state.items).length+'</strong><span>학습 시작 단어</span></div><div class="stat"><strong>'+Scheduler.due(state,Date.now()).length+'</strong><span>다음 복습 대기</span></div></div><button class="btn" id="finish-day">학습일 저장</button></section>';
     $('#finish-day').onclick=finishSession;
@@ -435,6 +462,7 @@
     if(queue.length){renderQuestion();startTimer();}else renderSessionDone();
   }
   function init(){
+    document.addEventListener('click',event=>{if(event.target.closest('#app-back'))backAction?.();});
     document.addEventListener('click',event=>{if(event.target.closest('#app-refresh'))Promise.resolve(navigator.serviceWorker?.getRegistration()).then(registration=>registration?.update()).catch(()=>{}).finally(()=>location.reload());});
     window.addEventListener('pagehide',stopMicCapture);
     fetch('./data/words.json').then(r=>{if(!r.ok)throw new Error('word data');return r.json();}).then(json=>{
