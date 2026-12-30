@@ -37,7 +37,10 @@
   async function startMicCapture(canvas){
     if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');
     const AudioContext=window.AudioContext||window.webkitAudioContext;if(!AudioContext)throw new Error('waveform-unavailable');
-    stopMicCapture();micContext=new AudioContext();await micContext.resume();micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    stopMicCapture();micContext=new AudioContext();await micContext.resume();
+    const request=navigator.mediaDevices.getUserMedia({audio:true});let timeout;
+    try{micStream=await Promise.race([request,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('timeout')),12000);})]);}
+    finally{clearTimeout(timeout);request.then(stream=>{if(micStream!==stream)stream.getTracks().forEach(track=>track.stop());},()=>{});}
     const analyser=micContext.createAnalyser(),silent=micContext.createGain();analyser.fftSize=128;silent.gain.value=0;micContext.createMediaStreamSource(micStream).connect(analyser);analyser.connect(silent).connect(micContext.destination);
     const ctx=canvas.getContext('2d'),data=new Uint8Array(analyser.fftSize),ratio=Math.min(window.devicePixelRatio||1,2),width=canvas.clientWidth,height=canvas.clientHeight;
     canvas.width=width*ratio;canvas.height=height*ratio;ctx.setTransform(ratio,0,0,ratio,0,0);
@@ -45,11 +48,12 @@
   }
   function stopMicCapture(){if(micFrame)cancelAnimationFrame(micFrame);micFrame=0;if(micStream)micStream.getTracks().forEach(track=>track.stop());micStream=null;if(micContext){const context=micContext;micContext=null;context.close().catch(()=>{});}}
   async function beginReadCapture(button,canvas,status,onComplete,onStart=()=>{},fallbackText='마이크 없이 읽었어요'){
+    $('#mic-fallback')?.remove();
     onStart();
     button.disabled=true;status.textContent='말하는 소리가 파형으로 보여요. 끝나면 “읽기 완료”를 눌러 주세요.';
     const finish=()=>{stopMicCapture();onComplete();button.textContent='다시 읽기';button.disabled=false;button.onclick=()=>beginReadCapture(button,canvas,status,onComplete,onStart,fallbackText);};
     try{await startMicCapture(canvas);button.textContent='읽기 완료';button.disabled=false;button.onclick=finish;}
-    catch(_){stopMicCapture();status.textContent='마이크를 켤 수 없어요. 직접 소리 내어 읽은 뒤 버튼을 눌러 주세요.';button.textContent=fallbackText;button.disabled=false;button.onclick=finish;}
+    catch(error){stopMicCapture();status.textContent=error.message==='timeout'?'마이크 연결이 시간 초과됐어요. 권한이나 연결을 확인한 뒤 다시 시도하거나, 마이크 없이 직접 읽고 완료할 수 있어요.':'마이크를 켤 수 없어요. 다시 시도하거나 마이크 없이 직접 읽고 완료할 수 있어요.';button.textContent='마이크 다시 연결';button.disabled=false;button.onclick=()=>beginReadCapture(button,canvas,status,onComplete,onStart,fallbackText);const fallback=document.createElement('button');fallback.id='mic-fallback';fallback.type='button';fallback.className='btn secondary';fallback.textContent=fallbackText;fallback.onclick=finish;status.after(fallback);}
   }
   const emoji=w=>({ship:'ship',shop:'shop',shut:'shut',shed:'shed',shell:'shell',fish:'fish',dish:'dish',wash:'wash',cash:'cash',brush:'brush',shark:'shark',sheep:'sheep',shirt:'shirt',shelf:'shelf',shape:'shape',fresh:'fresh',flash:'flash',crash:'crash',shampoo:'shampoo',wish:'wish'}[w.word]?'<img src="./assets/twemoji/'+({ship:'ship',shop:'shop',shut:'shut',shed:'shed',shell:'shell',fish:'fish',dish:'dish',wash:'wash',cash:'cash',brush:'brush',shark:'shark',sheep:'sheep',shirt:'shirt',shelf:'shelf',shape:'shape',fresh:'fresh',flash:'flash',crash:'crash',shampoo:'shampoo',wish:'wish'}[w.word])+'.svg" alt="'+esc(w.meaningKo||w.word)+'" loading="lazy">':esc(EMOJI[w.word]||'🔤'));
   const byId=id=>words.find(w=>w.id===id)||pseudoWords.find(w=>w.id===id);
@@ -63,7 +67,7 @@
   }
   function readingFeedback(w){return '<strong>잘했어요!</strong> '+esc(w.word)+'는 <strong>'+esc(w.phonemeHint||targetLabel(w))+'</strong>처럼 읽어요. 한 번 더 따라 읽어 보세요.';}
   function topbar(){
-    return '<header class="topbar"><div class="brand"><span class="brand-mark">소</span><div><h1>소리내 파닉스</h1><small>Sorinae Phonics · 직접 소리 내고, 쓰면서 끝까지 익히는 파닉스</small></div></div><span class="pill">기기 안에 기록</span></header>';
+    return '<header class="topbar"><div class="brand"><span class="brand-mark">소</span><div><h1>소리내 파닉스</h1><small>Sorinae Phonics · 직접 소리 내고, 쓰면서 끝까지 익히는 파닉스</small></div></div><div class="topbar-actions"><span class="pill">기기 안에 기록</span><button class="btn secondary" id="app-refresh" type="button">업데이트 확인</button></div></header>';
   }
   function targetLabel(w){
     const t=w.targetGrapheme;
@@ -431,6 +435,7 @@
     if(queue.length){renderQuestion();startTimer();}else renderSessionDone();
   }
   function init(){
+    document.addEventListener('click',event=>{if(event.target.closest('#app-refresh'))Promise.resolve(navigator.serviceWorker?.getRegistration()).then(registration=>registration?.update()).catch(()=>{}).finally(()=>location.reload());});
     window.addEventListener('pagehide',stopMicCapture);
     fetch('./data/words.json').then(r=>{if(!r.ok)throw new Error('word data');return r.json();}).then(json=>{
       words=json.words||[];pseudoWords=json.pseudowords||[];

@@ -24,6 +24,8 @@ button:focus-visible { outline: 3px solid #a7b99e; outline-offset: 3px; }
 .loading-card { margin: 18vh auto; text-align: center; color: var(--muted); }
 .brand-mark { display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: var(--sage-pale); color: var(--sage-dark); font-weight: 800; font-size: 22px; }
 .topbar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:24px; }
+.topbar-actions { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+.topbar-actions .btn { min-height:42px; padding:9px 12px; font-size:13px; }
 .brand { display:flex; align-items:center; gap:10px; }
 .brand h1 { font-size:18px; margin:0; letter-spacing:-.04em; }
 .brand small { display:block; color:var(--muted); font-size:11px; margin-top:2px; }
@@ -86,6 +88,7 @@ p { line-height:1.65; }
 .hidden { display:none !important; }
 @media (max-width:680px) {
   .app-shell { padding-left:14px; padding-right:14px; }
+  .topbar-actions .pill { display:none; }
   .hero-grid,.grid-two { grid-template-columns:1fr; }
   .stats { gap:7px; }
   .stat { padding:11px; }
