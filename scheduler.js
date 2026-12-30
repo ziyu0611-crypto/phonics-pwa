@@ -5,7 +5,7 @@
   const SESSION_MS = 20 * 60 * 1000;
   const MAX_NEW = 4;
   function freshState() {
-    return {schemaVersion:2,placementDone:false,placementPassed:false,remediationRemaining:0,
+    return {schemaVersion:2,welcomeSeen:false,placementDone:false,placementPassed:false,remediationRemaining:0,
       studyDay:1,sessionsCompleted:0,items:{},activeSession:null};
   }
   function read(storage) {
@@ -43,7 +43,8 @@
     const remainingMs=Math.max(0,SESSION_MS-Math.max(0,elapsedMs||0));
     const newLimit=dueItems.length>=12?0:(dueItems.length>=8?2:MAX_NEW);
     const known=new Set(Object.keys(state.items));
-    const fresh=words.filter(w=>w.kind==='real'&&!known.has(w.id)&&w.day<=state.studyDay)
+    const selectedWeek=Number.isInteger(state.selectedWeek)&&state.selectedWeek>=1&&state.selectedWeek<=6?state.selectedWeek:1;
+    const fresh=words.filter(w=>w.kind==='real'&&!known.has(w.id)&&w.week===selectedWeek)
       .sort((a,b)=>a.day-b.day||a.id.localeCompare(b.id)).slice(0,newLimit);
     const nextState=JSON.parse(JSON.stringify(state));
     fresh.forEach(w=>{nextState.items[w.id]={wordId:w.id,introducedAt:now,dueAt:now,
